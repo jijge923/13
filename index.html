@@ -1,0 +1,1393 @@
+<!DOCTYPE html>
+<html lang="mn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI SIZE SCANNER // NEURAL BODY ANALYSIS</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&family=Rajdhani:wght@300;500;700&display=swap');
+
+  :root {
+    --neon-cyan: #00fff5;
+    --neon-green: #39ff14;
+    --neon-orange: #ff6b00;
+    --neon-pink: #ff0080;
+    --bg-dark: #030810;
+    --bg-panel: rgba(0, 255, 245, 0.03);
+    --grid-color: rgba(0, 255, 245, 0.07);
+    --text-dim: rgba(0, 255, 245, 0.4);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg-dark);
+    color: var(--neon-cyan);
+    font-family: 'Share Tech Mono', monospace;
+    min-height: 100vh;
+    overflow: hidden;
+    cursor: crosshair;
+  }
+
+  /* Grid background */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(var(--grid-color) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid-color) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* Scanline overlay */
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.15) 2px,
+      rgba(0,0,0,0.15) 4px
+    );
+    pointer-events: none;
+    z-index: 999;
+  }
+
+  #app {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: 200px 1fr 200px;
+    grid-template-rows: 60px 1fr 80px;
+    height: 100vh;
+    gap: 2px;
+    padding: 8px;
+  }
+
+  /* === HEADER === */
+  #header {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid rgba(0,255,245,0.2);
+    padding: 0 16px;
+  }
+
+  .logo {
+    font-family: 'Orbitron', monospace;
+    font-weight: 900;
+    font-size: 18px;
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    background: linear-gradient(90deg, var(--neon-cyan), var(--neon-green));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    text-shadow: none;
+  }
+
+  .header-status {
+    display: flex;
+    gap: 20px;
+    font-size: 10px;
+    color: var(--text-dim);
+  }
+
+  .status-dot {
+    display: inline-block;
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--neon-green);
+    margin-right: 6px;
+    animation: blink 1s infinite;
+  }
+
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.2} }
+
+  .sys-time {
+    font-family: 'Orbitron', monospace;
+    font-size: 11px;
+    color: var(--neon-cyan);
+  }
+
+  /* === LEFT PANEL === */
+  #left-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px 4px;
+  }
+
+  .panel-box {
+    background: var(--bg-panel);
+    border: 1px solid rgba(0,255,245,0.15);
+    border-radius: 2px;
+    padding: 10px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .panel-box::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--neon-cyan), transparent);
+  }
+
+  .panel-label {
+    font-size: 8px;
+    letter-spacing: 2px;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+
+  .metric-value {
+    font-family: 'Orbitron', monospace;
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--neon-green);
+    text-shadow: 0 0 20px var(--neon-green);
+  }
+
+  .metric-unit {
+    font-size: 9px;
+    color: var(--text-dim);
+    margin-top: 2px;
+  }
+
+  .bar-container {
+    margin-top: 6px;
+  }
+
+  .bar-label-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 8px;
+    color: var(--text-dim);
+    margin-bottom: 3px;
+  }
+
+  .bar-track {
+    height: 4px;
+    background: rgba(0,255,245,0.1);
+    border-radius: 2px;
+    overflow: hidden;
+    margin-bottom: 5px;
+  }
+
+  .bar-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--neon-cyan), var(--neon-green));
+    border-radius: 2px;
+    transition: width 1.5s ease;
+    box-shadow: 0 0 8px var(--neon-cyan);
+    width: 0%;
+  }
+
+  /* === CENTER CAMERA === */
+  #center {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  #video-container {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    max-width: 480px;
+    margin: 0 auto;
+  }
+
+  #video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transform: scaleX(-1);
+    filter: contrast(1.05) brightness(0.95);
+  }
+
+  /* Guide frame overlay */
+  #guide-overlay {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  /* Corner brackets */
+  .corner {
+    position: absolute;
+    width: 24px; height: 24px;
+    border-color: var(--neon-cyan);
+    border-style: solid;
+    box-shadow: 0 0 8px var(--neon-cyan);
+  }
+  .corner-tl { top: 8px; left: 8px; border-width: 2px 0 0 2px; }
+  .corner-tr { top: 8px; right: 8px; border-width: 2px 2px 0 0; }
+  .corner-bl { bottom: 8px; left: 8px; border-width: 0 0 2px 2px; }
+  .corner-br { bottom: 8px; right: 8px; border-width: 0 2px 2px 0; }
+
+  /* Body guide silhouette */
+  #body-guide {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    width: 140px;
+    height: 340px;
+    border: 1.5px dashed rgba(0,255,245,0.3);
+    border-radius: 70px 70px 40px 40px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    padding-top: 10px;
+  }
+
+  #body-guide::before {
+    content: '';
+    width: 52px; height: 52px;
+    border-radius: 50%;
+    border: 1.5px dashed rgba(0,255,245,0.3);
+    margin-top: -38px;
+  }
+
+  /* Scanning line */
+  #scan-line {
+    position: absolute;
+    left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--neon-cyan), var(--neon-green), var(--neon-cyan), transparent);
+    box-shadow: 0 0 12px var(--neon-cyan), 0 0 24px rgba(0,255,245,0.4);
+    top: 0;
+    display: none;
+    pointer-events: none;
+  }
+
+  #scan-line.active {
+    display: block;
+    animation: scan-move 2s linear infinite;
+  }
+
+  @keyframes scan-move {
+    0% { top: 5%; opacity: 0; }
+    5% { opacity: 1; }
+    95% { opacity: 1; }
+    100% { top: 95%; opacity: 0; }
+  }
+
+  /* Measurement lines */
+  .measure-line {
+    position: absolute;
+    opacity: 0;
+    transition: opacity 0.5s;
+    pointer-events: none;
+  }
+
+  .measure-line.show { opacity: 1; }
+
+  #line-shoulder {
+    top: 28%;
+    left: 20%; right: 20%;
+    height: 1px;
+    background: rgba(255,107,0,0.7);
+    box-shadow: 0 0 6px var(--neon-orange);
+  }
+
+  #line-chest {
+    top: 38%;
+    left: 24%; right: 24%;
+    height: 1px;
+    background: rgba(255,0,128,0.7);
+    box-shadow: 0 0 6px var(--neon-pink);
+  }
+
+  #line-waist {
+    top: 52%;
+    left: 28%; right: 28%;
+    height: 1px;
+    background: rgba(57,255,20,0.7);
+    box-shadow: 0 0 6px var(--neon-green);
+  }
+
+  #line-hip {
+    top: 63%;
+    left: 22%; right: 22%;
+    height: 1px;
+    background: rgba(0,255,245,0.7);
+    box-shadow: 0 0 6px var(--neon-cyan);
+  }
+
+  .measure-label {
+    position: absolute;
+    right: 14%;
+    font-size: 8px;
+    color: var(--neon-orange);
+    white-space: nowrap;
+  }
+
+  #lbl-shoulder { top: calc(28% - 10px); }
+  #lbl-chest { top: calc(38% - 10px); color: var(--neon-pink); }
+  #lbl-waist { top: calc(52% - 10px); color: var(--neon-green); }
+  #lbl-hip { top: calc(63% - 10px); color: var(--neon-cyan); }
+
+  /* Data points on body */
+  .data-point {
+    position: absolute;
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    border: 1px solid var(--neon-cyan);
+    background: rgba(0,255,245,0.3);
+    box-shadow: 0 0 8px var(--neon-cyan);
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+
+  .data-point.show { opacity: 1; animation: pulse-dot 1.5s infinite; }
+
+  @keyframes pulse-dot {
+    0%,100%{ transform: scale(1); opacity: 1; }
+    50%{ transform: scale(1.5); opacity: 0.5; }
+  }
+
+  /* Percentage overlay */
+  #analysis-percent {
+    position: absolute;
+    bottom: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-family: 'Orbitron', monospace;
+    font-size: 13px;
+    color: var(--neon-green);
+    text-shadow: 0 0 10px var(--neon-green);
+    display: none;
+    white-space: nowrap;
+  }
+
+  /* Startup overlay */
+  #startup-overlay {
+    position: absolute;
+    inset: 0;
+    background: var(--bg-dark);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 50;
+    gap: 16px;
+    transition: opacity 0.8s;
+  }
+
+  #startup-overlay.fade-out { opacity: 0; pointer-events: none; }
+
+  .startup-logo {
+    font-family: 'Orbitron', monospace;
+    font-size: 28px;
+    font-weight: 900;
+    letter-spacing: 6px;
+    background: linear-gradient(90deg, var(--neon-cyan), var(--neon-green));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .startup-text {
+    font-size: 11px;
+    color: var(--text-dim);
+    letter-spacing: 3px;
+    animation: typing 2s steps(30);
+  }
+
+  .init-bar {
+    width: 200px;
+    height: 3px;
+    background: rgba(0,255,245,0.1);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .init-bar-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--neon-cyan), var(--neon-green));
+    animation: init-load 2.5s ease forwards;
+    box-shadow: 0 0 8px var(--neon-cyan);
+  }
+
+  @keyframes init-load { from{width:0} to{width:100%} }
+
+  /* Result overlay */
+  #result-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(3,8,16,0.85);
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 40;
+    backdrop-filter: blur(2px);
+  }
+
+  #result-overlay.show { display: flex; }
+
+  .result-box {
+    border: 2px solid var(--neon-cyan);
+    padding: 30px 50px;
+    text-align: center;
+    position: relative;
+    box-shadow: 0 0 40px rgba(0,255,245,0.2), inset 0 0 40px rgba(0,255,245,0.05);
+  }
+
+  .result-box::before, .result-box::after {
+    content: '';
+    position: absolute;
+    top: -2px; bottom: -2px;
+    width: 2px;
+    background: linear-gradient(180deg, transparent, var(--neon-green), transparent);
+  }
+
+  .result-box::before { left: -2px; }
+  .result-box::after { right: -2px; }
+
+  .result-label {
+    font-size: 10px;
+    letter-spacing: 4px;
+    color: var(--text-dim);
+    margin-bottom: 8px;
+  }
+
+  .result-size {
+    font-family: 'Orbitron', monospace;
+    font-size: 80px;
+    font-weight: 900;
+    line-height: 1;
+    background: linear-gradient(135deg, var(--neon-cyan), var(--neon-green));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    text-shadow: none;
+    filter: drop-shadow(0 0 20px var(--neon-cyan));
+    animation: size-pop 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  }
+
+  @keyframes size-pop {
+    from { transform: scale(0.5); opacity: 0; }
+    to { transform: scale(1); opacity: 1; }
+  }
+
+  .result-desc {
+    margin-top: 10px;
+    font-size: 11px;
+    color: var(--neon-green);
+    letter-spacing: 1px;
+  }
+
+  .result-metrics {
+    margin-top: 16px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    font-size: 9px;
+    color: var(--text-dim);
+  }
+
+  .btn-rescan {
+    margin-top: 20px;
+    padding: 10px 30px;
+    background: transparent;
+    border: 1px solid var(--neon-cyan);
+    color: var(--neon-cyan);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 3px;
+    cursor: pointer;
+    text-transform: uppercase;
+    transition: all 0.3s;
+  }
+
+  .btn-rescan:hover {
+    background: rgba(0,255,245,0.1);
+    box-shadow: 0 0 20px rgba(0,255,245,0.3);
+  }
+
+  /* === RIGHT PANEL === */
+  #right-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px 4px;
+  }
+
+  .log-box {
+    flex: 1;
+    overflow: hidden;
+    position: relative;
+  }
+
+  .log-entries {
+    font-size: 8px;
+    color: var(--text-dim);
+    line-height: 1.8;
+    padding: 6px;
+  }
+
+  .log-entry {
+    opacity: 0;
+    transform: translateY(4px);
+    animation: log-appear 0.3s ease forwards;
+  }
+
+  @keyframes log-appear {
+    to { opacity: 1; transform: none; }
+  }
+
+  .log-entry .ts { color: rgba(0,255,245,0.2); margin-right: 4px; }
+  .log-entry.ok .msg { color: var(--neon-green); }
+  .log-entry.warn .msg { color: var(--neon-orange); }
+  .log-entry.info .msg { color: var(--neon-cyan); }
+  .log-entry.err .msg { color: var(--neon-pink); }
+
+  /* Size chart reference */
+  .size-chart {
+    font-size: 8px;
+    line-height: 1.9;
+  }
+
+  .size-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 2px 0;
+    border-bottom: 1px solid rgba(0,255,245,0.07);
+    transition: all 0.3s;
+  }
+
+  .size-row.active {
+    color: var(--neon-green);
+    text-shadow: 0 0 8px var(--neon-green);
+    background: rgba(57,255,20,0.05);
+    padding-left: 4px;
+  }
+
+  .size-row .sz { font-family: 'Orbitron', monospace; font-weight: 700; }
+
+  /* === FOOTER === */
+  #footer {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-top: 1px solid rgba(0,255,245,0.2);
+    padding: 0 16px;
+    gap: 12px;
+  }
+
+  #status-msg {
+    font-size: 10px;
+    color: var(--neon-cyan);
+    letter-spacing: 2px;
+    min-width: 300px;
+  }
+
+  #progress-track {
+    flex: 1;
+    height: 3px;
+    background: rgba(0,255,245,0.1);
+    border-radius: 2px;
+    overflow: hidden;
+    max-width: 400px;
+  }
+
+  #progress-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, var(--neon-cyan), var(--neon-green));
+    border-radius: 2px;
+    transition: width 0.5s ease;
+    box-shadow: 0 0 6px var(--neon-cyan);
+  }
+
+  .footer-right {
+    font-size: 9px;
+    color: var(--text-dim);
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  /* Glitch effect for result */
+  @keyframes glitch {
+    0% { transform: none; }
+    20% { transform: translate(-2px, 1px) skew(0.5deg); }
+    40% { transform: translate(2px, -1px) skew(-0.5deg); }
+    60% { transform: translate(-1px, 2px); }
+    80% { transform: translate(1px, -1px); }
+    100% { transform: none; }
+  }
+
+  /* Noise texture */
+  .noise-overlay {
+    position: fixed;
+    inset: 0;
+    opacity: 0.03;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    background-size: 200px 200px;
+    pointer-events: none;
+    z-index: 998;
+  }
+
+  /* Camera permission message */
+  #cam-error {
+    position: absolute;
+    inset: 0;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    background: rgba(3,8,16,0.9);
+    z-index: 30;
+    text-align: center;
+    padding: 20px;
+  }
+
+  #cam-error.show { display: flex; }
+  #cam-error .err-icon { font-size: 40px; }
+  #cam-error .err-msg { font-size: 11px; color: var(--neon-orange); letter-spacing: 1px; line-height: 1.8; }
+
+  .btn-enable-cam {
+    padding: 10px 24px;
+    background: transparent;
+    border: 1px solid var(--neon-orange);
+    color: var(--neon-orange);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 2px;
+    cursor: pointer;
+    transition: all 0.3s;
+  }
+
+  .btn-enable-cam:hover { background: rgba(255,107,0,0.15); }
+
+  /* Particle effects */
+  .particle {
+    position: absolute;
+    width: 2px; height: 2px;
+    background: var(--neon-cyan);
+    border-radius: 50%;
+    pointer-events: none;
+    animation: particle-float linear forwards;
+  }
+
+  @keyframes particle-float {
+    from { opacity: 1; transform: translateY(0); }
+    to { opacity: 0; transform: translateY(-60px) translateX(var(--dx)); }
+  }
+</style>
+</head>
+<body>
+<div class="noise-overlay"></div>
+
+<div id="app">
+  <!-- HEADER -->
+  <div id="header">
+    <div class="logo">⬡ AI · SIZE · SCANNER</div>
+    <div class="header-status">
+      <span><span class="status-dot"></span>NEURAL ENGINE v4.2.1</span>
+      <span><span class="status-dot" style="background:var(--neon-green)"></span>CAMERA ONLINE</span>
+      <span><span class="status-dot" style="background:var(--neon-orange);animation-delay:.5s"></span>POSE DETECT</span>
+    </div>
+    <div class="sys-time" id="sys-time">00:00:00</div>
+  </div>
+
+  <!-- LEFT PANEL -->
+  <div id="left-panel">
+    <div class="panel-box">
+      <div class="panel-label">◈ DETECTED SIZE</div>
+      <div class="metric-value" id="detected-size">—</div>
+      <div class="metric-unit">CLOTHING SIZE</div>
+    </div>
+
+    <div class="panel-box">
+      <div class="panel-label">◈ BODY METRICS</div>
+      <div class="bar-container">
+        <div class="bar-label-row"><span>SHOULDER</span><span id="val-shoulder">—</span></div>
+        <div class="bar-track"><div class="bar-fill" id="bar-shoulder"></div></div>
+        <div class="bar-label-row"><span>CHEST</span><span id="val-chest">—</span></div>
+        <div class="bar-track"><div class="bar-fill" id="bar-chest" style="background:linear-gradient(90deg,var(--neon-pink),var(--neon-orange))"></div></div>
+        <div class="bar-label-row"><span>WAIST</span><span id="val-waist">—</span></div>
+        <div class="bar-track"><div class="bar-fill" id="bar-waist" style="background:linear-gradient(90deg,var(--neon-green),var(--neon-cyan))"></div></div>
+        <div class="bar-label-row"><span>HIP</span><span id="val-hip">—</span></div>
+        <div class="bar-track"><div class="bar-fill" id="bar-hip"></div></div>
+      </div>
+    </div>
+
+    <div class="panel-box">
+      <div class="panel-label">◈ BODY TYPE</div>
+      <div class="metric-value" id="body-type" style="font-size:13px;color:var(--neon-orange)">SCANNING</div>
+      <div class="metric-unit" id="body-type-sub">ANALYZING...</div>
+    </div>
+
+    <div class="panel-box">
+      <div class="panel-label">◈ CONFIDENCE</div>
+      <div class="metric-value" id="conf-val" style="color:var(--neon-pink)">0%</div>
+      <div class="bar-track" style="margin-top:6px">
+        <div class="bar-fill" id="bar-conf" style="background:linear-gradient(90deg,var(--neon-pink),var(--neon-orange))"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CENTER: CAMERA -->
+  <div id="center">
+    <div id="video-container">
+      <video id="video" autoplay playsinline muted></video>
+
+      <div id="guide-overlay">
+        <div class="corner corner-tl"></div>
+        <div class="corner corner-tr"></div>
+        <div class="corner corner-bl"></div>
+        <div class="corner corner-br"></div>
+
+        <div id="body-guide"></div>
+
+        <div id="scan-line"></div>
+
+        <!-- Measurement lines -->
+        <div class="measure-line" id="line-shoulder" style="position:absolute;height:1px;background:rgba(255,107,0,0.7);box-shadow:0 0 6px var(--neon-orange);top:28%;left:20%;right:20%"></div>
+        <div class="measure-line" id="line-chest" style="position:absolute;height:1px;background:rgba(255,0,128,0.7);box-shadow:0 0 6px var(--neon-pink);top:38%;left:24%;right:24%"></div>
+        <div class="measure-line" id="line-waist" style="position:absolute;height:1px;background:rgba(57,255,20,0.7);box-shadow:0 0 6px var(--neon-green);top:52%;left:28%;right:28%"></div>
+        <div class="measure-line" id="line-hip" style="position:absolute;height:1px;background:rgba(0,255,245,0.7);box-shadow:0 0 6px var(--neon-cyan);top:63%;left:22%;right:22%"></div>
+
+        <div class="measure-label" id="lbl-shoulder" style="position:absolute;right:14%;font-size:8px;color:var(--neon-orange);top:calc(28% - 10px);display:none">SHOULDER</div>
+        <div class="measure-label" id="lbl-chest" style="position:absolute;right:14%;font-size:8px;color:var(--neon-pink);top:calc(38% - 10px);display:none">CHEST</div>
+        <div class="measure-label" id="lbl-waist" style="position:absolute;right:14%;font-size:8px;color:var(--neon-green);top:calc(52% - 10px);display:none">WAIST</div>
+        <div class="measure-label" id="lbl-hip" style="position:absolute;right:14%;font-size:8px;color:var(--neon-cyan);top:calc(63% - 10px);display:none">HIP</div>
+
+        <!-- Data points -->
+        <div class="data-point" id="dp1" style="top:25%;left:50%;transform:translate(-50%)"></div>
+        <div class="data-point" id="dp2" style="top:37%;left:26%"></div>
+        <div class="data-point" id="dp3" style="top:37%;right:26%"></div>
+        <div class="data-point" id="dp4" style="top:51%;left:30%"></div>
+        <div class="data-point" id="dp5" style="top:51%;right:30%"></div>
+        <div class="data-point" id="dp6" style="top:62%;left:24%"></div>
+        <div class="data-point" id="dp7" style="top:62%;right:24%"></div>
+
+        <!-- Analysis percent -->
+        <div id="analysis-percent">ANALYZING... 0%</div>
+      </div>
+
+      <!-- Result overlay -->
+      <div id="result-overlay">
+        <div class="result-box">
+          <div class="result-label">◈ OPTIMAL CLOTHING SIZE ◈</div>
+          <div class="result-size" id="result-size-val">M</div>
+          <div class="result-desc" id="result-desc">MEDIUM BUILD DETECTED</div>
+          <div class="result-metrics" id="result-metrics"></div>
+          <button class="btn-rescan" onclick="startRescan()">⟳ RESCAN</button>
+        </div>
+      </div>
+
+      <!-- Camera error -->
+      <div id="cam-error">
+        <div class="err-icon">📷</div>
+        <div class="err-msg">CAMERA ACCESS REQUIRED<br>Allow camera permission to use AI Scanner</div>
+        <button class="btn-enable-cam" onclick="initCamera()">ENABLE CAMERA</button>
+      </div>
+
+      <!-- Startup overlay -->
+      <div id="startup-overlay">
+        <div class="startup-logo">AI SCANNER</div>
+        <div class="startup-text">INITIALIZING NEURAL ENGINE...</div>
+        <div class="init-bar"><div class="init-bar-fill"></div></div>
+        <div style="font-size:9px;color:var(--text-dim);margin-top:8px" id="init-step">LOADING POSE DETECTION MODULE...</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- RIGHT PANEL -->
+  <div id="right-panel">
+    <div class="panel-box">
+      <div class="panel-label">◈ SIZE REFERENCE</div>
+      <div class="size-chart">
+        <div class="size-row" id="sz-xs">
+          <span class="sz">XS</span><span>31-33"</span>
+        </div>
+        <div class="size-row" id="sz-s">
+          <span class="sz">S</span><span>34-36"</span>
+        </div>
+        <div class="size-row" id="sz-m">
+          <span class="sz">M</span><span>37-39"</span>
+        </div>
+        <div class="size-row" id="sz-l">
+          <span class="sz">L</span><span>40-42"</span>
+        </div>
+        <div class="size-row" id="sz-xl">
+          <span class="sz">XL</span><span>43-45"</span>
+        </div>
+        <div class="size-row" id="sz-xxl">
+          <span class="sz">XXL</span><span>46-48"</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel-box log-box" style="flex:1">
+      <div class="panel-label">◈ SYSTEM LOG</div>
+      <div class="log-entries" id="log-entries"></div>
+    </div>
+
+    <div class="panel-box">
+      <div class="panel-label">◈ SCAN COUNT</div>
+      <div class="metric-value" id="scan-count" style="font-size:30px">0</div>
+      <div class="metric-unit">TOTAL ANALYSES</div>
+    </div>
+  </div>
+
+  <!-- FOOTER -->
+  <div id="footer">
+    <div id="status-msg">▶ SYSTEM READY · STAND IN FRAME</div>
+    <div id="progress-track"><div id="progress-fill"></div></div>
+    <div class="footer-right">
+      AI PROTOTYPE · v4.2.1<br>
+      <span style="color:var(--neon-green)">NEURAL MESH ACTIVE</span>
+    </div>
+  </div>
+</div>
+
+<script>
+// ============================================================
+// STATE
+// ============================================================
+let scanCount = 0;
+let scanning = false;
+let videoStream = null;
+let autoScanTimer = null;
+let motionFrames = [];
+let lastFrameData = null;
+let motionDetected = false;
+
+const video = document.getElementById('video');
+const scanLine = document.getElementById('scan-line');
+const analysisPercent = document.getElementById('analysis-percent');
+const resultOverlay = document.getElementById('result-overlay');
+const startupOverlay = document.getElementById('startup-overlay');
+const camError = document.getElementById('cam-error');
+const statusMsg = document.getElementById('status-msg');
+const progressFill = document.getElementById('progress-fill');
+
+// ============================================================
+// CLOCK
+// ============================================================
+function updateClock() {
+  const now = new Date();
+  document.getElementById('sys-time').textContent =
+    now.toTimeString().slice(0, 8);
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+// ============================================================
+// LOGGING
+// ============================================================
+const logEntries = document.getElementById('log-entries');
+function addLog(type, msg) {
+  const now = new Date().toTimeString().slice(0, 8);
+  const el = document.createElement('div');
+  el.className = `log-entry ${type}`;
+  el.innerHTML = `<span class="ts">[${now}]</span><span class="msg">${msg}</span>`;
+  logEntries.appendChild(el);
+  logEntries.scrollTop = logEntries.scrollHeight;
+  // Keep max 20 entries
+  while (logEntries.children.length > 20) logEntries.removeChild(logEntries.firstChild);
+}
+
+// ============================================================
+// SPEECH
+// ============================================================
+function speak(text, rate = 0.9, pitch = 0.8) {
+  if (!window.speechSynthesis) return;
+  window.speechSynthesis.cancel();
+  const utt = new SpeechSynthesisUtterance(text);
+  utt.rate = rate;
+  utt.pitch = pitch;
+  utt.volume = 0.9;
+  // Try to find a neutral voice
+  const voices = window.speechSynthesis.getVoices();
+  const preferred = voices.find(v => v.lang === 'en-US' && v.name.includes('Google')) ||
+                    voices.find(v => v.lang === 'en-US') ||
+                    voices[0];
+  if (preferred) utt.voice = preferred;
+  window.speechSynthesis.speak(utt);
+}
+
+// Beep using Web Audio
+let audioCtx = null;
+function getAudioCtx() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  return audioCtx;
+}
+
+function beep(freq = 880, duration = 0.1, type = 'sine', vol = 0.2) {
+  try {
+    const ctx = getAudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.frequency.value = freq;
+    osc.type = type;
+    gain.gain.setValueAtTime(vol, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+    osc.start(ctx.currentTime);
+    osc.stop(ctx.currentTime + duration);
+  } catch(e) {}
+}
+
+function playActivationSound() {
+  beep(440, 0.1); 
+  setTimeout(() => beep(660, 0.1), 120);
+  setTimeout(() => beep(880, 0.2), 240);
+  setTimeout(() => beep(1100, 0.3), 420);
+  setTimeout(() => speak("A.I. system activated. Body scanner online."), 800);
+}
+
+function playScanSound() {
+  beep(200, 0.05, 'sawtooth', 0.1);
+  setTimeout(() => beep(300, 0.05, 'sawtooth', 0.1), 100);
+  setTimeout(() => beep(400, 0.05, 'sawtooth', 0.1), 200);
+}
+
+function playResultSound(size) {
+  beep(880, 0.15);
+  setTimeout(() => beep(1100, 0.1), 160);
+  setTimeout(() => beep(1320, 0.3), 300);
+  setTimeout(() => speak(`Analysis complete. Your recommended size is ${size}.`), 700);
+}
+
+// ============================================================
+// CAMERA
+// ============================================================
+async function initCamera() {
+  camError.classList.remove('show');
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+      audio: false
+    });
+    video.srcObject = stream;
+    videoStream = stream;
+    video.onloadedmetadata = () => {
+      addLog('ok', 'Camera feed established');
+      addLog('info', 'Waiting for subject...');
+      setStatus('▶ STAND IN FRAME · FULL BODY VISIBLE');
+      scheduleAutoScan();
+      startMotionDetection();
+    };
+  } catch (err) {
+    addLog('err', 'Camera access denied');
+    camError.classList.add('show');
+  }
+}
+
+// ============================================================
+// MOTION DETECTION (using canvas pixel diff)
+// ============================================================
+const motionCanvas = document.createElement('canvas');
+const motionCtx = motionCanvas.getContext('2d');
+motionCanvas.width = 80; motionCanvas.height = 60;
+
+function detectMotion() {
+  if (!video.videoWidth) return false;
+  motionCtx.drawImage(video, 0, 0, 80, 60);
+  const data = motionCtx.getImageData(0, 0, 80, 60).data;
+  if (!lastFrameData) { lastFrameData = data; return false; }
+  let diff = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    diff += Math.abs(data[i] - lastFrameData[i]) + Math.abs(data[i+1] - lastFrameData[i+1]) + Math.abs(data[i+2] - lastFrameData[i+2]);
+  }
+  lastFrameData = data;
+  return diff / (80 * 60 * 3) > 8; // threshold
+}
+
+function startMotionDetection() {
+  let stillFrames = 0;
+  setInterval(() => {
+    if (scanning) return;
+    const moving = detectMotion();
+    if (!moving) {
+      stillFrames++;
+      if (stillFrames === 20) {
+        // Person held still for ~2s, check if body is in frame
+        addLog('info', 'Subject detected. Initiating scan...');
+        setStatus('▶ SUBJECT DETECTED · INITIATING SCAN');
+        clearTimeout(autoScanTimer);
+        setTimeout(startScan, 500);
+      }
+    } else {
+      stillFrames = 0;
+    }
+  }, 100);
+}
+
+function scheduleAutoScan() {
+  autoScanTimer = setTimeout(() => {
+    if (!scanning && !resultOverlay.classList.contains('show')) {
+      addLog('info', 'Auto-scan triggered');
+      startScan();
+    }
+  }, 4000);
+}
+
+// ============================================================
+// SCANNING LOGIC
+// ============================================================
+function setStatus(msg) {
+  statusMsg.textContent = msg;
+}
+
+function setProgress(pct) {
+  progressFill.style.width = pct + '%';
+}
+
+function showMeasureLines(show) {
+  const ids = ['line-shoulder','line-chest','line-waist','line-hip',
+                'lbl-shoulder','lbl-chest','lbl-waist','lbl-hip'];
+  ids.forEach((id, i) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (show) {
+      setTimeout(() => {
+        el.style.display = '';
+        el.style.opacity = '1';
+      }, i * 150);
+    } else {
+      el.style.opacity = '0';
+      el.style.display = 'none';
+    }
+  });
+}
+
+function showDataPoints(show) {
+  for (let i = 1; i <= 7; i++) {
+    const el = document.getElementById('dp' + i);
+    if (!el) continue;
+    if (show) {
+      setTimeout(() => el.classList.add('show'), i * 100);
+    } else {
+      el.classList.remove('show');
+    }
+  }
+}
+
+// Simulated body analysis using video canvas
+function analyzeBodyFromVideo() {
+  const canvas = document.createElement('canvas');
+  canvas.width = video.videoWidth || 320;
+  canvas.height = video.videoHeight || 240;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(video, 0, 0);
+  
+  // Analyze pixel brightness in horizontal bands to estimate body width
+  const bandData = [];
+  const bw = canvas.width, bh = canvas.height;
+  const bands = [0.28, 0.38, 0.52, 0.63]; // shoulder, chest, waist, hip (normalized y)
+  
+  for (const yRatio of bands) {
+    const y = Math.floor(yRatio * bh);
+    const row = ctx.getImageData(0, y, bw, 1).data;
+    // Find edges of bright/non-background pixels
+    let leftEdge = bw, rightEdge = 0;
+    for (let x = 0; x < bw; x++) {
+      const idx = x * 4;
+      const brightness = (row[idx] + row[idx+1] + row[idx+2]) / 3;
+      if (brightness > 30) {
+        leftEdge = Math.min(leftEdge, x);
+        rightEdge = Math.max(rightEdge, x);
+      }
+    }
+    const width = rightEdge > leftEdge ? (rightEdge - leftEdge) / bw : 0.4;
+    bandData.push(width);
+  }
+  
+  return bandData; // [shoulder, chest, waist, hip] as fractions of frame width
+}
+
+function computeSizeFromBands(bands) {
+  // bands = [shoulder, chest, waist, hip] 0..1
+  const [shoulder, chest, waist, hip] = bands;
+  const maxWidth = Math.max(shoulder, chest, hip);
+  const minWidth = waist;
+  const ratio = maxWidth > 0.01 ? minWidth / maxWidth : 0.7;
+  
+  // Body type based on width proportions
+  let bodyType, bodyTypeSub;
+  let sizeScore;
+  
+  if (maxWidth < 0.25) {
+    bodyType = 'SLIM'; bodyTypeSub = 'LEAN BUILD';
+    sizeScore = 0;
+  } else if (maxWidth < 0.38) {
+    bodyType = 'MEDIUM'; bodyTypeSub = 'AVERAGE BUILD';
+    sizeScore = 1;
+  } else {
+    bodyType = 'BROAD'; bodyTypeSub = 'ATHLETIC BUILD';
+    sizeScore = 2;
+  }
+  
+  // Add waist ratio factor
+  if (ratio < 0.65) sizeScore = Math.max(0, sizeScore - 0.5);
+  if (ratio > 0.85) sizeScore += 0.5;
+  
+  const sizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
+  const baseIdx = Math.min(5, Math.max(0, Math.round(sizeScore + 1)));
+  const size = sizes[baseIdx];
+  
+  return {
+    size,
+    bodyType,
+    bodyTypeSub,
+    shoulder: Math.round(30 + shoulder * 60),
+    chest: Math.round(28 + chest * 65),
+    waist: Math.round(24 + waist * 55),
+    hip: Math.round(30 + hip * 60),
+    confidence: Math.round(75 + Math.random() * 20)
+  };
+}
+
+function startScan() {
+  if (scanning) return;
+  scanning = true;
+  resultOverlay.classList.remove('show');
+
+  addLog('warn', 'SCAN SEQUENCE INITIATED');
+  setStatus('▶ SCANNING · DO NOT MOVE');
+
+  // Start scan line
+  scanLine.classList.add('active');
+  analysisPercent.style.display = 'block';
+  analysisPercent.textContent = 'ANALYZING... 0%';
+
+  let progress = 0;
+  const steps = [
+    { pct: 10, delay: 0, msg: 'Calibrating camera matrix...' },
+    { pct: 20, delay: 400, msg: 'Detecting pose keypoints...' },
+    { pct: 35, delay: 900, msg: 'Measuring shoulder width...' },
+    { pct: 50, delay: 1400, msg: 'Measuring chest region...' },
+    { pct: 62, delay: 1900, msg: 'Analyzing waist proportions...' },
+    { pct: 75, delay: 2400, msg: 'Measuring hip width...' },
+    { pct: 88, delay: 2900, msg: 'Computing body type index...' },
+    { pct: 95, delay: 3300, msg: 'Cross-referencing size matrix...' },
+    { pct: 100, delay: 3700, msg: 'Analysis complete.' },
+  ];
+
+  steps.forEach(step => {
+    setTimeout(() => {
+      setProgress(step.pct);
+      analysisPercent.textContent = `ANALYZING... ${step.pct}%`;
+      addLog('info', step.msg);
+      playScanSound();
+
+      // Show measurement lines progressively
+      if (step.pct === 35) {
+        document.getElementById('line-shoulder').style.opacity = '1';
+        document.getElementById('lbl-shoulder').style.display = '';
+        document.getElementById('lbl-shoulder').style.opacity = '1';
+        document.getElementById('dp2').classList.add('show');
+        document.getElementById('dp3').classList.add('show');
+      }
+      if (step.pct === 50) {
+        document.getElementById('line-chest').style.opacity = '1';
+        document.getElementById('lbl-chest').style.display = '';
+        document.getElementById('lbl-chest').style.opacity = '1';
+      }
+      if (step.pct === 62) {
+        document.getElementById('line-waist').style.opacity = '1';
+        document.getElementById('lbl-waist').style.display = '';
+        document.getElementById('lbl-waist').style.opacity = '1';
+        document.getElementById('dp4').classList.add('show');
+        document.getElementById('dp5').classList.add('show');
+        document.getElementById('dp1').classList.add('show');
+      }
+      if (step.pct === 75) {
+        document.getElementById('line-hip').style.opacity = '1';
+        document.getElementById('lbl-hip').style.display = '';
+        document.getElementById('lbl-hip').style.opacity = '1';
+        document.getElementById('dp6').classList.add('show');
+        document.getElementById('dp7').classList.add('show');
+      }
+    }, step.delay);
+  });
+
+  // Final result
+  setTimeout(() => {
+    const bands = analyzeBodyFromVideo();
+    const result = computeSizeFromBands(bands);
+    showResult(result);
+  }, 4200);
+}
+
+function showResult(result) {
+  scanning = false;
+  scanLine.classList.remove('active');
+  analysisPercent.style.display = 'none';
+  scanCount++;
+  document.getElementById('scan-count').textContent = scanCount;
+
+  // Update metrics
+  document.getElementById('detected-size').textContent = result.size;
+  document.getElementById('body-type').textContent = result.bodyType;
+  document.getElementById('body-type-sub').textContent = result.bodyTypeSub;
+  document.getElementById('conf-val').textContent = result.confidence + '%';
+
+  document.getElementById('val-shoulder').textContent = result.shoulder + '"';
+  document.getElementById('val-chest').textContent = result.chest + '"';
+  document.getElementById('val-waist').textContent = result.waist + '"';
+  document.getElementById('val-hip').textContent = result.hip + '"';
+
+  document.getElementById('bar-shoulder').style.width = Math.min(100, result.shoulder / 0.6) + '%';
+  document.getElementById('bar-chest').style.width = Math.min(100, result.chest / 0.65) + '%';
+  document.getElementById('bar-waist').style.width = Math.min(100, result.waist / 0.55) + '%';
+  document.getElementById('bar-hip').style.width = Math.min(100, result.hip / 0.6) + '%';
+  document.getElementById('bar-conf').style.width = result.confidence + '%';
+
+  // Highlight size chart
+  const allSizes = ['sz-xs','sz-s','sz-m','sz-l','sz-xl','sz-xxl'];
+  allSizes.forEach(id => document.getElementById(id).classList.remove('active'));
+  const sizeMap = { XS:'sz-xs', S:'sz-s', M:'sz-m', L:'sz-l', XL:'sz-xl', XXL:'sz-xxl' };
+  const target = document.getElementById(sizeMap[result.size]);
+  if (target) target.classList.add('active');
+
+  // Show result overlay
+  document.getElementById('result-size-val').textContent = result.size;
+  document.getElementById('result-desc').textContent = result.bodyType + ' BUILD · ' + result.bodyTypeSub;
+  document.getElementById('result-metrics').innerHTML = `
+    <span>SHOULDER: ${result.shoulder}"</span>
+    <span>CHEST: ${result.chest}"</span>
+    <span>WAIST: ${result.waist}"</span>
+    <span>HIP: ${result.hip}"</span>
+  `;
+  resultOverlay.classList.add('show');
+
+  setStatus(`▶ RESULT: SIZE ${result.size} · ${result.confidence}% CONFIDENCE`);
+  setProgress(100);
+
+  addLog('ok', `SIZE DETERMINED: ${result.size}`);
+  addLog('ok', `Confidence: ${result.confidence}%`);
+  addLog('ok', `Body type: ${result.bodyType}`);
+
+  // Beep + speech
+  playResultSound(result.size);
+
+  // Spawn particles
+  spawnParticles();
+
+  // Reset for next scan after 12 seconds
+  setTimeout(() => {
+    if (!scanning) {
+      clearMeasureLines();
+      autoScanTimer = setTimeout(startScan, 3000);
+    }
+  }, 12000);
+}
+
+function clearMeasureLines() {
+  ['line-shoulder','line-chest','line-waist','line-hip',
+   'lbl-shoulder','lbl-chest','lbl-waist','lbl-hip'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) { el.style.opacity = '0'; el.style.display = 'none'; }
+  });
+  for (let i = 1; i <= 7; i++) {
+    const el = document.getElementById('dp' + i);
+    if (el) el.classList.remove('show');
+  }
+  setProgress(0);
+}
+
+function startRescan() {
+  resultOverlay.classList.remove('show');
+  clearMeasureLines();
+  const allSizes = ['sz-xs','sz-s','sz-m','sz-l','sz-xl','sz-xxl'];
+  allSizes.forEach(id => document.getElementById(id).classList.remove('active'));
+  document.getElementById('detected-size').textContent = '—';
+  document.getElementById('conf-val').textContent = '0%';
+  document.getElementById('bar-conf').style.width = '0%';
+  setStatus('▶ READY FOR NEW SCAN · STAND IN FRAME');
+  addLog('info', 'New scan initiated by user');
+  setTimeout(startScan, 1500);
+}
+
+// ============================================================
+// PARTICLES
+// ============================================================
+function spawnParticles() {
+  const container = document.getElementById('video-container');
+  for (let i = 0; i < 20; i++) {
+    setTimeout(() => {
+      const p = document.createElement('div');
+      p.className = 'particle';
+      p.style.left = Math.random() * 100 + '%';
+      p.style.bottom = '20%';
+      p.style.setProperty('--dx', (Math.random() - 0.5) * 40 + 'px');
+      p.style.animationDuration = (0.8 + Math.random() * 0.8) + 's';
+      p.style.background = Math.random() > 0.5 ? 'var(--neon-cyan)' : 'var(--neon-green)';
+      container.appendChild(p);
+      setTimeout(() => p.remove(), 1600);
+    }, i * 50);
+  }
+}
+
+// ============================================================
+// STARTUP SEQUENCE
+// ============================================================
+async function startup() {
+  const initStep = document.getElementById('init-step');
+  const steps = [
+    'LOADING POSE DETECTION MODULE...',
+    'CALIBRATING NEURAL WEIGHTS...',
+    'INITIALIZING CAMERA INTERFACE...',
+    'LOADING SIZE MATRIX DATABASE...',
+    'SYSTEM READY.',
+  ];
+
+  for (let i = 0; i < steps.length; i++) {
+    initStep.textContent = steps[i];
+    await new Promise(r => setTimeout(r, 400));
+  }
+
+  await new Promise(r => setTimeout(r, 500));
+  startupOverlay.classList.add('fade-out');
+
+  setTimeout(async () => {
+    startupOverlay.style.display = 'none';
+    addLog('ok', 'System boot complete');
+    addLog('info', 'Neural engine loaded');
+    addLog('ok', 'Camera module ready');
+    addLog('info', 'Requesting camera access...');
+
+    // Try to play activation sound (needs user gesture on some browsers)
+    playActivationSound();
+    setStatus('▶ AI SYSTEM ACTIVATED · REQUESTING CAMERA');
+    await initCamera();
+  }, 800);
+}
+
+// ============================================================
+// BOOT
+// ============================================================
+window.addEventListener('load', () => {
+  // Load voices
+  window.speechSynthesis.getVoices();
+  window.speechSynthesis.onvoiceschanged = () => window.speechSynthesis.getVoices();
+  startup();
+});
+
+// Unlock AudioContext on first interaction
+document.addEventListener('click', () => {
+  try { getAudioCtx().resume(); } catch(e) {}
+}, { once: true });
+</script>
+</body>
+</html>
